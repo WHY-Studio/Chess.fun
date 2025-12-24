@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProChessApp</title>
+<style>
+    /* ---------------------- Grundlayout ---------------------- */
+    body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Noto Sans JP', 'Segoe UI', Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 100vh;
+    color: #333;
+
+    background-image: url('chess.png');
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: top center;
+    color: wheat; /* Oben zentriert */
+    
+}
+
+    
+    /* ---------------------- Header ---------------------- */
+    #header {
+        width: 100%;
+        text-align: center;
+        padding: 15px 0;
+        background: #8b4d2e; /* dunkles Bambusbraun */
+        color: #fff;
+        font-weight: bold;
+        font-size: 1.5em;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        position: relative;
+        letter-spacing: 1px;
+    }
+    
+    #header::after {
+        content: '🍣';
+        position: absolute;
+        right: 15px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 1.5em;
+    }
+    
+    /* ---------------------- Status ---------------------- */
+    #statusIndicator {
+        width: 25px;
+        height: 25px;
+        border-radius: 50%;
+        margin: 10px auto;
+        border: 2px solid #333;
+        transition: background 0.3s;
+    }
+    
+    #gameStatus {
+        font-size: 1.2em;
+        font-weight: 600;
+        margin-bottom: 10px;
+        text-align: center;
+        color: wheat; /* Kirschblütenrosa */
+    }
+    
+    /* ---------------------- Chessboard ---------------------- */
+    #chessboard {
+        display: grid;
+        grid-template-columns: repeat(8, minmax(40px, 60px));
+        grid-template-rows: repeat(8, minmax(40px, 60px));
+        gap: 2px;
+        background: #a37352; /* dunkles Holz */
+        border-radius: 12px;
+        box-shadow: 0 8px 15px rgba(0,0,0,0.3);
+        touch-action: manipulation;
+        transform: rotate(180deg); /* Spieler unten */
+    }
+    
+    .square {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-size: 2rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        user-select: none;
+        border-radius: 8px;
+        transform: rotate(180deg);
+    }
+    
+    .light { background-color: #ffeedd; } /* Reisfarbe hell */
+    .dark  { background-color: #640c0c; } /* dunkles Holz */
+    
+    .selected { 
+        box-shadow: 0 0 0 4px rgba(249, 5, 5, 0.6) inset; /* pinker Akzent */
+    }
+    
+    .valid-move {
+        position: relative;
+    }
+    
+    .valid-move::after {
+        content: '';
+        width: 16px;
+        height: 16px;
+        background: rgba(249, 5, 5, 0.6); /* heller rosa Punkt */
+        border-radius: 50%;
+        position: absolute;
+    }
+    
+    /* ---------------------- Check / Bot Animation ---------------------- */
+    .check {
+        animation: pulse 0.8s infinite;
+        background-color: #ff6b81 !important;
+        color: #fff;
+    }
+    
+    .bot-from { 
+        box-shadow: 0 0 0 3px rgba(255,215,0,0.8) inset; 
+    }
+    .bot-to { 
+        box-shadow: 0 0 0 3px rgba(144,238,144,0.8) inset; 
+    }
+    
+    @keyframes pulse {
+        0% { transform: scale(1); }
+        50% { transform: scale(1.1); }
+        100% { transform: scale(1); }
+    }
+    
+    /* ---------------------- Move History ---------------------- */
+    #move-history {
+        margin-top: 15px;
+        max-width: 95%;
+        max-height: 200px;
+        overflow-y: auto;
+        background: rgba(255,255,255,0.95);
+        border-radius: 10px;
+        padding: 10px;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        font-family: monospace;
+        font-size: 0.95em;
+    }
+    
+    .move-item {
+        margin: 2px 0;
+        padding: 3px 5px;
+        border-radius: 5px;
+        display: inline-block;
+        width: 100%;
+    }
+    
+    .move-item.white { background: rgba(255,182,193,0.2); } /* rosa Akzent */
+    .move-item.black { background: rgba(176,224,230,0.2); } /* blau Akzent */
+    
+    /* ---------------------- Captured Pieces ---------------------- */
+    #captured {
+        display: flex;
+        justify-content: space-between;
+        width: 90%;
+        margin: 10px 0;
+        font-size: 1.1em;
+    }
+    
+    .captured-pieces span {
+    font-size: 1.5rem;
+}
+
+.captured-pieces.enemy span {
+    opacity: 0.5; /* leicht transparent */
+    filter: brightness(0.7); /* dunkler */
+}
+
+
+    .captured-pieces {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 1.5rem; /* Größe der Emojis */
+}
+
+    
+    /* ---------------------- Responsive ---------------------- */
+    @media(max-width:600px){
+        #chessboard { grid-template-columns: repeat(8, minmax(30px, 40px)); grid-template-rows: repeat(8, minmax(30px, 40px)); }
+        .square { font-size: 1.5rem; }
+        #gameStatus { font-size: 1em; }
+        #move-history { font-size: 0.85em; }
+    }
+    </style>
+    
+    
+    <body>
+    <div id="header">Sushi Chess</div>
+    <div id="statusIndicator"></div>
+    <div id="gameStatus">Dein Zug ♔</div>
+    <div id="captured">
+    </div>
+    <div id="chessboard"></div>
+    <div id="move-history"></div>
+    <div id="captured">
+        <div>Schwarz: <span class="captured-pieces" id="white-captured"></span></div>
+        <div>Weiß: <span class="captured-pieces" id="black-captured"></span></div>
+    </div>
+    
+    
+<script>
+class ProChessApp {
+    constructor() {
+        this.pieceValues = {
+            '♟':100,'♙':100,
+            '♞':320,'♘':320,
+            '♝':330,'♗':330,
+            '♜':500,'♖':500,
+            '♛':900,'♕':900,
+            '♚':20000,'♔':20000
+        };
+        this.turn = 'white';
+        this.selected = null;
+        this.validMoves = [];
+        this.gameOver = false;
+        this.moveHistory = [];
+        this.difficulty = 2;
+        this.animating = false;
+        this.whiteKingPos = {x:4,y:7};
+        this.blackKingPos = {x:4,y:0};
+        this.lastMove = null;
+        this.board = this.createBoardData();
+        this.createBoardUI();
+        this.render();
+        this.gameLoop();
+    }
+
+    createBoardData() {
+        return [
+            ['♜','♞','♝','♛','♚','♝','♞','♜'],
+            ['♟','♟','♟','♟','♟','♟','♟','♟'],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            ['♙','♙','♙','♙','♙','♙','♙','♙'],
+            ['♖','♘','♗','♕','♔','♗','♘','♖']
+        ];
+    }
+
+    getPieceImage(piece) {
+    const images = {
+        '♙': '🍣',
+        '♖': '🍱',
+        '♘': '🍤',
+        '♗': '🍙',
+        '♕': '🥢',
+        '♔': '🍥',
+        '♟': '🍣',
+        '♜': '🍱',
+        '♞': '🍤',
+        '♝': '🍙',
+        '♛': '🥢',
+        '♚': '🍥'
+    };
+    return images[piece] || '';
+}
+
+
+    inBounds(x,y){ return x>=0 && x<8 && y>=0 && y<8; }
+    isWhite(p){ return ['♙','♘','♗','♕','♔','♖'].includes(p); }
+    isBlack(p){ return ['♟','♞','♝','♛','♚','♜'].includes(p); }
+    isEnemy(a,b){ return (this.isWhite(a)&&this.isBlack(b)) || (this.isBlack(a)&&this.isWhite(b)); }
+
+    
+
+    createBoardUI() {
+        const boardEl=document.getElementById('chessboard');
+        boardEl.innerHTML='';
+        for(let y=0;y<8;y++){
+            for(let x=0;x<8;x++){
+                const displayY = 7 - y; // <<< Zeilen umdrehen
+                const sq=document.createElement('div');
+                sq.className=`square ${((x+displayY)%2===0?'light':'dark')}`;
+                sq.dataset.x=x;
+                sq.dataset.y=displayY;
+                sq.addEventListener('click', e=>this.handleSquareClick(e,x,displayY));
+                boardEl.appendChild(sq);
+            }
+        }
+
+    }
+
+    handleSquareClick(e,x,y){
+        if(this.animating || this.gameOver || this.turn!=='white') return;
+        e.stopPropagation();
+        const piece=this.board[y][x];
+        if(this.selected){
+            if(this.validMoves.some(m=>m.x===x && m.y===y)){
+                this.makeMove(this.selected,{x,y});
+                setTimeout(()=>this.botMoveDefensive(),300);
+            } else if(piece && this.isWhite(piece)){
+                this.selectPiece(x,y);
+            } else this.deselect();
+        } else if(piece && this.isWhite(piece)) this.selectPiece(x,y);
+        this.render();
+    }
+
+    selectPiece(x,y){ this.selected={x,y}; this.validMoves=this.getLegalMoves(x,y,'white'); this.render(); }
+    deselect(){ this.selected=null; this.validMoves=[]; }
+
+    getPseudoMoves(x,y){
+        const piece=this.board[y][x]; if(!piece) return [];
+        const moves=[]; const dir=this.isWhite(piece)?-1:1;
+        if(piece==='♙'||piece==='♟'){
+            if(this.inBounds(x,y+dir)&&!this.board[y+dir][x]) moves.push({x:x,y:y+dir});
+            const startRow=this.isWhite(piece)?6:1;
+            if(y===startRow && !this.board[y+dir][x] && !this.board[y+2*dir][x]) moves.push({x:x,y:y+2*dir});
+            for(const dx of [-1,1]) if(this.inBounds(x+dx,y+dir)&&this.board[y+dir][x+dx] && this.isEnemy(piece,this.board[y+dir][x+dx])) moves.push({x:x+dx,y:y+dir});
+        }
+        if(piece==='♘'||piece==='♞'){
+            const pts=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+            pts.forEach(([dx,dy])=>{ const nx=x+dx,ny=y+dy;if(this.inBounds(nx,ny)&&(!this.board[ny][nx]||this.isEnemy(piece,this.board[ny][nx]))) moves.push({x:nx,y:ny}); });
+        }
+        if(piece==='♔'||piece==='♚'){ for(let dx=-1;dx<=1;dx++){ for(let dy=-1;dy<=1;dy++){ if(dx===0&&dy===0) continue; const nx=x+dx,ny=y+dy; if(this.inBounds(nx,ny)&&(!this.board[ny][nx]||this.isEnemy(piece,this.board[ny][nx]))) moves.push({x:nx,y:ny}); } } }
+        const slideDirs={'♖':[[1,0],[-1,0],[0,1],[0,-1]],'♜':[[1,0],[-1,0],[0,1],[0,-1]],'♗':[[1,1],[1,-1],[-1,1],[-1,-1]],'♝':[[1,1],[1,-1],[-1,1],[-1,-1]],'♕':[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]],'♛':[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]};
+        if(slideDirs[piece]) slideDirs[piece].forEach(([dx,dy])=>{ let nx=x+dx,ny=y+dy; while(this.inBounds(nx,ny)){ if(!this.board[ny][nx]) moves.push({x:nx,y:ny}); else { if(this.isEnemy(piece,this.board[ny][nx])) moves.push({x:nx,y:ny}); break;} nx+=dx; ny+=dy;}} );
+        return moves;
+    }
+    
+
+    getLegalMoves(x,y,color){
+        const piece=this.board[y][x]; if(!piece) return [];
+        if((color==='white'&&!this.isWhite(piece))||(color==='black'&&!this.isBlack(piece))) return [];
+        const pseudo=this.getPseudoMoves(x,y);
+        const legal=[];
+        pseudo.forEach(m=>{
+            const backup=this.board[m.y][m.x]; this.board[m.y][m.x]=piece; this.board[y][x]=null;
+            const inCheck=this.isKingInCheck(color);
+            this.board[y][x]=piece; this.board[m.y][m.x]=backup;
+            if(!inCheck) legal.push(m);
+        });
+        return legal;
+    }
+
+    findKing(color){ for(let y=0;y<8;y++){ for(let x=0;x<8;x++){ const p=this.board[y][x]; if(!p) continue; if(color==='white'&&p==='♔') return {x,y}; if(color==='black'&&p==='♚') return {x,y}; } } return null; }
+
+    isKingInCheck(color){ const king=this.findKing(color); if(!king) return false; return this.isSquareAttacked(king.x,king.y,color==='white'?'black':'white'); }
+
+    isSquareAttacked(x,y,byColor){
+        for(let yy=0;yy<8;yy++){ for(let xx=0;xx<8;xx++){ const piece=this.board[yy][xx]; if(!piece) continue; if((byColor==='white'&&!this.isWhite(piece))||(byColor==='black'&&!this.isBlack(piece))) continue; const moves=this.getPseudoMoves(xx,yy); if(moves.some(m=>m.x===x&&m.y===y)) return true; } } return false;
+    }
+
+    makeMove(from, to) {
+    const piece = this.board[from.y][from.x];
+    const target = this.board[to.y][to.x]; // ggf. geschlagene Figur
+
+    if(target) {
+        // Container auswählen
+        const capturedContainer = this.isWhite(target) 
+            ? document.getElementById('white-captured') 
+            : document.getElementById('black-captured');
+        
+        // Neues Span für die geschlagene Figur
+        const span = document.createElement('span');
+        span.textContent = this.getPieceImage(target);
+
+        // Gegnerische Figuren dunkler machen
+        if(this.isWhite(target) && this.turn === 'black') span.classList.add('enemy');
+        if(this.isBlack(target) && this.turn === 'white') span.classList.add('enemy');
+
+        capturedContainer.appendChild(span);
+    }
+
+    // Zug ausführen
+    this.board[to.y][to.x] = piece;
+    this.board[from.y][from.x] = null;
+
+    // König-Position aktualisieren
+    if(piece === '♔') this.whiteKingPos = {x: to.x, y: to.y};
+    if(piece === '♚') this.blackKingPos = {x: to.x, y: to.y};
+
+    // Zug in History speichern
+    this.moveHistory.push(`${String.fromCharCode(97+from.x)}${8-from.y}-${String.fromCharCode(97+to.x)}${8-to.y}`);
+
+    this.deselect();
+    this.turn = this.turn === 'white' ? 'black' : 'white';
+    this.render();
+}
+
+
+
+
+    botMoveDefensive(){
+        if(this.turn!=='black'||this.gameOver) return;
+        const color='black';
+        const moves=[];
+        for(let y=0;y<8;y++){ for(let x=0;x<8;x++){ const p=this.board[y][x]; if(!p||!this.isBlack(p)) continue; const legal=this.getLegalMoves(x,y,color); legal.forEach(m=>moves.push({from:{x,y},to:m})); } }
+        if(moves.length===0){ this.animateCheckmate(); return; }
+        const best=moves[Math.floor(Math.random()*moves.length)];
+        this.animateBotMove(best.from,best.to);
+    }
+
+    animateBotMove(from,to){
+        const fromEl=this.getSquare(from),toEl=this.getSquare(to);
+        fromEl.classList.add('bot-from'); toEl.classList.add('bot-to');
+        setTimeout(()=>{ this.makeMove(from,to); fromEl.classList.remove('bot-from'); toEl.classList.remove('bot-to'); },400);
+    }
+
+    getSquare(pos){ return document.querySelector(`[data-x="${pos.x}"][data-y="${pos.y}"]`); }
+    animateCheckmate(){ this.gameOver=true; alert('Schachmatt!'); }
+
+    render() {
+    const whiteInCheck = this.isKingInCheck('white');
+    const blackInCheck = this.isKingInCheck('black');
+
+    document.querySelectorAll('.square').forEach(sq => {
+        const x = parseInt(sq.dataset.x);
+        const y = parseInt(sq.dataset.y);
+        const piece = this.board[y][x];
+        sq.innerHTML = '';
+
+        if(piece) {
+            const img = document.createElement('span');
+            img.textContent = this.getPieceImage(piece);
+
+            if(this.isBlack(piece)) {
+                img.style.filter = 'brightness(0.6)';
+            } else {
+                img.style.filter = 'none';
+            }
+
+            sq.appendChild(img);
+        }
+
+        sq.className = `square ${((x+y)%2===0?'light':'dark')}`;
+
+        if(this.selected && this.selected.x===x && this.selected.y===y) sq.classList.add('selected');
+        if(this.validMoves.some(m=>m.x===x && m.y===y)) sq.classList.add('valid-move');
+
+        // Schach-King markieren
+        if(whiteInCheck && piece === '♔') sq.classList.add('check');
+        if(blackInCheck && piece === '♚') sq.classList.add('check');
+    });
+}
+
+
+
+
+
+    animateCheck(color){
+        const king=this.findKing(color); if(!king) return;
+        const square=this.getSquare(king); if(square) square.classList.add('check');
+    }
+
+    updateHistory(){
+        const hist=document.getElementById('move-history');
+        if(hist){ hist.innerHTML=this.moveHistory.map((m,i)=>`<div class="move-item ${i%2===0?'white':'black'}">${m}</div>`).join(''); hist.scrollTop=hist.scrollHeight; }
+    }
+
+    gameLoop(){ requestAnimationFrame(()=>this.gameLoop()); }
+}
+
+const chessApp=new ProChessApp();
+</script>
+</body>
+</html>
